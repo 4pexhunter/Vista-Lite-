@@ -98,6 +98,15 @@ REPLIES = {
 voice_lock = threading.Lock()
 talking = threading.Event()
 
+CONFIG_FILE = HERE / "config.json"
+NOTES_FILE = HERE / "notes.txt"
+REMINDERS = {"one": 1, "five": 5, "ten": 10, "twenty": 20, "thirty": 30,
+             "sixty": 60}
+# How sure Jarvis must be (0 to 1). Raise it if he triggers by accident.
+CONFIDENCE = 0.8
+COOLDOWN = 3  # seconds before the same command can run again
+pending = None  # set while Jarvis is waiting for you to dictate something
+
 audio = queue.Queue()
 # Messages from the background threads to the screen
 ui = queue.Queue()
@@ -123,6 +132,35 @@ def set_asleep(value):
         sleeping.clear()
     status("Sleeping" if value else "Listening")
     say("Going to sleep" if value else "I am awake")
+
+
+def load_config():
+    """config.json overrides the settings above. It is created if missing."""
+    global VOICE, CONFIDENCE, COOLDOWN
+    tables = {"apps": APPS, "websites": SITES, "close": CLOSE}
+    if not CONFIG_FILE.exists():
+        settings = {"voice": VOICE, "confidence": CONFIDENCE,
+                    "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS}
+        CONFIG_FILE.write_text(json.dumps(settings, indent=2),
+                               encoding="utf-8")
+        return
+    try:
+        settings = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
+        voice = str(settings.get("voice", VOICE))
+        confidence = float(settings.get("confidence", CONFIDENCE))
+        cooldown = float(settings.get("cooldown", COOLDOWN))
+        new = {name: {k.lower(): str(v) for k, v in settings[name].items()}
+               for name in tables if name in settings}
+        work = [str(v) for v in settings.get("work_apps", WORK_APPS)]
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        log(f"config.json has a mistake: {error}")
+        notify("Your config file has a mistake, so I am using the defaults")
+        return
+    VOICE, CONFIDENCE, COOLDOWN = voice, confidence, cooldown
+    for name, table in new.items():
+        tables[name].clear()
+        tables[name].update(table)
+    WORK_APPS[:] = work
 
 
 def on_audio(data, frames, time_info, status):
@@ -164,14 +202,15 @@ def windows_voice(text):
                    creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def say(text, popup=True):
+def say(text, popup=True, private=False):
     text = random.choice(REPLIES.get(text, [text]))
     log(f"Jarvis: {text}")
     if popup:
         notify(text)
     with voice_lock:  # one sentence at a time
         try:
-            if not natural_voice(text):
+            # private text is never sent to the online voice
+            if private or not natural_voice(text):
                 talking.set()
                 windows_voice(text)
         finally:
@@ -243,6 +282,41 @@ def close_app(name, process):
         else f"I could not close {name}")
 
 
+def ask(question, then):
+    """Say a question, then give the next thing you say to 'then'."""
+    global pending
+    say(question)
+    pending = then
+
+
+def save_note(text):
+    with open(NOTES_FILE, "a", encoding="utf-8") as notes:
+        notes.write(f"{time.strftime('%Y-%m-%d %H:%M')}  {text}\n")
+    say("Noted.")
+
+
+def open_notes():
+    NOTES_FILE.touch()
+    os.startfile(NOTES_FILE)
+    say("Here are your notes.")
+
+
+def take_note():
+    ask("What should I write?", save_note)
+
+
+def remind_me(minutes):
+    def schedule(text):
+        timer = threading.Timer(minutes * 60, say, [f"Reminder: {text}"],
+                                {"private": True})
+        timer.daemon = True
+        timer.start()
+        unit = "minute" if minutes == 1 else "minutes"
+        say(f"Okay, in {minutes} {unit}.")
+
+    ask("What should I remind you about?", schedule)
+
+
 def startup(turn_on):
     """Add or remove one small file in your Windows Startup folder."""
     bat = (Path(os.environ["APPDATA"])
@@ -295,6 +369,12 @@ def build_commands():
     commands["jarvis command list"] = command_list
     commands["jarvis what can you do"] = command_list
     commands["jarvis work mode"] = work_mode
+    commands["jarvis take a note"] = take_note
+    commands["jarvis open my notes"] = open_notes
+    for word, minutes in REMINDERS.items():
+        unit = "minute" if minutes == 1 else "minutes"
+        commands[f"jarvis remind me in {word} {unit}"] = (
+            lambda m=minutes: remind_me(m))
     commands["jarvis what time is it"] = tell_time
 
     commands["jarvis sleep"] = lambda: set_asleep(True)
@@ -302,38 +382,75 @@ def build_commands():
     return commands
 
 
+def heard_command(result, commands):
+    """The command that was said, or None if Jarvis is not sure enough."""
+    words = [w for w in result.get("result", []) if w["word"] != "[unk]"]
+    phrase = " ".join(w["word"] for w in words)
+    # The whole thing must be a command, not just contain one
+    if phrase not in commands:
+        return None
+    sure = sum(w["conf"] for w in words) / len(words)
+    if sure < CONFIDENCE:
+        log(f"Ignored '{phrase}', only {sure:.0%} sure")
+        return None
+    return phrase
+
+
 def listen():
+    global pending
     SetLogLevel(-1)
     log("Loading voice model...")
     model = Model(lang="en-us")
-
     commands = build_commands()
 
     # Only listen for our commands; everything else counts as unknown
     recognizer = KaldiRecognizer(model, RATE,
                                  json.dumps(list(commands) + ["[unk]"]))
+    recognizer.SetWords(True)
+    dictation = KaldiRecognizer(model, RATE)  # understands any words
+    last_run = {}
+    deadline = 0
+
+    def forget():
+        """Drop what the mic heard while Jarvis was talking."""
+        with audio.mutex:
+            audio.queue.clear()
+        recognizer.Reset()
+        dictation.Reset()
 
     with sd.RawInputStream(samplerate=RATE, blocksize=4000, dtype="int16",
                            channels=1, callback=on_audio):
         status("Listening")
         log('Ready. Say "Jarvis, what can you do".')
         while True:
-            if not recognizer.AcceptWaveform(audio.get()):
+            data = audio.get()
+            if pending:
+                text = ""
+                if dictation.AcceptWaveform(data):
+                    text = json.loads(dictation.Result())["text"]
+                if text or time.time() > deadline:
+                    then, pending = pending, None
+                    if text and text != "cancel":
+                        then(text)
+                    else:
+                        say("Never mind.")
+                    forget()
                 continue
-            text = json.loads(recognizer.Result())["text"]
-            if "jarvis" in text:
-                log(f"You: {text}")
-            for phrase, action in commands.items():
-                if phrase in text:
-                    if sleeping.is_set() and phrase != "jarvis wake up":
-                        break
-                    ui.put(("flash", None))
-                    action()
-                    # Forget what the mic heard while Jarvis was talking
-                    with audio.mutex:
-                        audio.queue.clear()
-                    recognizer.Reset()
-                    break
+            if not recognizer.AcceptWaveform(data):
+                continue
+            phrase = heard_command(json.loads(recognizer.Result()), commands)
+            if phrase is None:
+                continue
+            if sleeping.is_set() and phrase != "jarvis wake up":
+                continue
+            if time.time() - last_run.get(phrase, 0) < COOLDOWN:
+                continue
+            log(f"You: {phrase}")
+            ui.put(("flash", None))
+            commands[phrase]()
+            last_run[phrase] = time.time()
+            forget()
+            deadline = time.time() + 12
 
 
 def listen_safely():
@@ -614,7 +731,8 @@ class Companion:
 
     def say_bubble(self, text):
         self.text = text
-        self.bubble_until = time.time() + 3.5
+        seconds = 15 if text.startswith("Reminder:") else 3.5
+        self.bubble_until = time.time() + seconds
 
     def press(self, x, y):
         self.drag_from = (x - self.x, y - self.y)
@@ -789,6 +907,7 @@ def main():
         print("Jarvis is already running.")
         return
 
+    load_config()
     sprites = load_sprites()
     picture = sprites["idle"] if sprites else orb("idle", 0)
     root = tk.Tk()

@@ -1,0 +1,30 @@
+{
+  "voice": "en-GB-RyanNeural",
+  "confidence": 0.8,
+  "cooldown": 3,
+  "apps": {
+    "studio": "Roblox Studio",
+    "code": "Visual Studio Code",
+    "chrome": "Google Chrome",
+    "notepad": "Notepad"
+  },
+  "websites": {
+    "you tube": "https://www.youtube.com",
+    "git hub": "https://github.com",
+    "linked in": "https://www.linkedin.com",
+    "stack overflow": "https://stackoverflow.com",
+    "creator hub": "https://create.roblox.com",
+    "dev forum": "https://devforum.roblox.com",
+    "roblox": "https://www.roblox.com"
+  },
+  "close": {
+    "studio": "RobloxStudioBeta.exe",
+    "code": "Code.exe",
+    "chrome": "chrome.exe",
+    "notepad": "notepad.exe"
+  },
+  "work_apps": [
+    "Roblox Studio",
+    "Visual Studio Code"
+  ]
+}
