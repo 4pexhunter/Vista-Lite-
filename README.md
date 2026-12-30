@@ -64,6 +64,12 @@ Start with "Vista", then:
 
 **Start with Windows.** Run `py jarvis.py startup on`. To undo it, run `py jarvis.py startup off`.
 
+
+| Idle | Blink | Happy | Sleep | Talk |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Idle](sprites/idle.png) | ![Blink](sprites/blink.png) | ![Happy](sprites/happy.png) | ![Sleep](sprites/sleep.png) | ![Talk](sprites/talk.png) |
+
+
 ## Privacy
 
 - While Vista is running, your mic is on, even when it's "asleep" (it's waiting for "wake up").
