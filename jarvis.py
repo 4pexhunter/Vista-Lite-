@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import wave
 import webbrowser
 from ctypes import wintypes
 from pathlib import Path
@@ -95,6 +96,15 @@ REPLIES = {
     "I am awake": ["I'm back.", "Yes, I'm listening."],
     "Time is up": ["Hey, your time's up.", "That's your timer."],
 }
+# False: play sounds. True: speak out loud. Change it in config.json.
+TTS = False
+# Your own sounds go here as .wav or .mp3, for example clip.wav
+SOUNDS = HERE / "sounds"
+# The built-in beeps: the notes (in Hz) for each event
+NOTES = {"clip": (1320, 1760), "open": (660, 990), "close": (990, 660),
+         "sleep": (660, 440), "wake": (440, 660), "timer": (880, 880, 1175),
+         "error": (220, 196), "poke": (1047,), "ask": (784, 1047),
+         "done": (880,)}
 voice_lock = threading.Lock()
 talking = threading.Event()
 
@@ -136,16 +146,17 @@ def set_asleep(value):
 
 def load_config():
     """config.json overrides the settings above. It is created if missing."""
-    global VOICE, CONFIDENCE, COOLDOWN
+    global VOICE, CONFIDENCE, COOLDOWN, TTS
     tables = {"apps": APPS, "websites": SITES, "close": CLOSE}
     if not CONFIG_FILE.exists():
-        settings = {"voice": VOICE, "confidence": CONFIDENCE,
+        settings = {"tts": TTS, "voice": VOICE, "confidence": CONFIDENCE,
                     "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS}
         CONFIG_FILE.write_text(json.dumps(settings, indent=2),
                                encoding="utf-8")
         return
     try:
         settings = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
+        tts = settings.get("tts", TTS) is True
         voice = str(settings.get("voice", VOICE))
         confidence = float(settings.get("confidence", CONFIDENCE))
         cooldown = float(settings.get("cooldown", COOLDOWN))
@@ -156,7 +167,7 @@ def load_config():
         log(f"config.json has a mistake: {error}")
         notify("Your config file has a mistake, so I am using the defaults")
         return
-    VOICE, CONFIDENCE, COOLDOWN = voice, confidence, cooldown
+    VOICE, CONFIDENCE, COOLDOWN, TTS = voice, confidence, cooldown, tts
     for name, table in new.items():
         tables[name].clear()
         tables[name].update(table)
@@ -202,13 +213,66 @@ def windows_voice(text):
                    creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def sound_name(text):
+    """Which sound goes with what Jarvis wants to say."""
+    exact = {"Clipped": "clip", "Going to sleep": "sleep",
+             "I am awake": "wake", "Time is up": "timer"}
+    if text in exact:
+        return exact[text]
+    if text in POKES:
+        return "poke"
+    for start, name in (("Reminder:", "timer"), ("Opening", "open"),
+                        ("Closing", "close"), ("I could not", "error")):
+        if text.startswith(start):
+            return name
+    return "ask" if text.endswith("?") else "done"
+
+
+def built_in_sound(name):
+    """Make a soft beep file the first time it is needed."""
+    VOICE_FOLDER.mkdir(exist_ok=True)
+    path = VOICE_FOLDER / f"beep_{name}.wav"
+    if not path.exists():
+        rate, samples = 22050, bytearray()
+        for note in NOTES[name]:
+            length = int(rate * 0.11)
+            for i in range(length):
+                fade = min(1, i / 300) * (1 - i / length)  # no clicks
+                value = math.sin(2 * math.pi * note * i / rate)
+                samples += int(9000 * fade * value).to_bytes(
+                    2, "little", signed=True)
+        with wave.open(str(path), "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(bytes(samples))
+    return path
+
+
+def play_sound(name):
+    own = [SOUNDS / f"{name}{end}" for end in (".wav", ".mp3")]
+    path = next((f for f in own if f.exists()), None) or built_in_sound(name)
+    play = ctypes.windll.winmm.mciSendStringW
+    if play(f'open "{path}" alias effect', None, 0, None):
+        log(f"Could not play {path.name}")
+        return
+    play("play effect wait", None, 0, None)
+    play("close effect", None, 0, None)
+
+
 def say(text, popup=True, private=False):
+    sound = sound_name(text)
     text = random.choice(REPLIES.get(text, [text]))
     log(f"Jarvis: {text}")
     if popup:
         notify(text)
     with voice_lock:  # one sentence at a time
         try:
+            if not TTS:
+                talking.set()
+                play_sound(sound)
+                time.sleep(0.4)  # let the mouth move a little
+                return
             # private text is never sent to the online voice
             if private or not natural_voice(text):
                 talking.set()
