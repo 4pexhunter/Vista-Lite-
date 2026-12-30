@@ -27,7 +27,7 @@ import sounddevice as sd
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageGrab
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
-# What you say after "Jarvis, open" -> the app's name in the Start menu
+# What you say after "Vista, open" -> the app's name in the Start menu
 APPS = {
     "studio": "Roblox Studio",
     "code": "Visual Studio Code",
@@ -35,7 +35,7 @@ APPS = {
     "notepad": "Notepad",
 }
 
-# What you say after "Jarvis, open" -> website.
+# What you say after "Vista, open" -> website.
 # Names are split into simple words so the voice model understands them.
 SITES = {
     "you tube": "https://www.youtube.com",
@@ -46,7 +46,7 @@ SITES = {
     "dev forum": "https://devforum.roblox.com",
 }
 
-# What you say after "Jarvis, close" -> the program's process name
+# What you say after "Vista, close" -> the program's process name
 CLOSE = {
     "studio": "RobloxStudioBeta.exe",
     "code": "Code.exe",
@@ -54,7 +54,7 @@ CLOSE = {
     "notepad": "notepad.exe",
 }
 
-# Apps that "Jarvis, work mode" opens together
+# Apps that "Vista, work mode" opens together
 WORK_APPS = ["Roblox Studio", "Visual Studio Code"]
 
 # Spoken words -> (Windows media key, how many times to press it)
@@ -81,7 +81,7 @@ DARK = (20, 22, 28)
 BUBBLE_W, BUBBLE_H = 320, 96  # room for the speech bubble
 RATE = 16000
 DOZE_AFTER = 300  # seconds without mouse or keyboard before it dozes
-# What Jarvis says when you click the floating image
+# What Vista says when you click the floating image
 POKES = ["Yes?", "What's up?", "I'm here.", "Hey, that tickles.",
          "Need something?"]
 
@@ -96,6 +96,8 @@ REPLIES = {
     "I am awake": ["I'm back.", "Yes, I'm listening."],
     "Time is up": ["Hey, your time's up.", "That's your timer."],
 }
+# What you call it. Use a real English word so the voice model knows it.
+NAME = "Vista"
 # False: play sounds. True: speak out loud. Change it in config.json.
 TTS = False
 # Your own sounds go here as .wav or .mp3, for example clip.wav
@@ -112,10 +114,10 @@ CONFIG_FILE = HERE / "config.json"
 NOTES_FILE = HERE / "notes.txt"
 REMINDERS = {"one": 1, "five": 5, "ten": 10, "twenty": 20, "thirty": 30,
              "sixty": 60}
-# How sure Jarvis must be (0 to 1). Raise it if he triggers by accident.
+# How sure Vista must be (0 to 1). Raise it if he triggers by accident.
 CONFIDENCE = 0.8
 COOLDOWN = 3  # seconds before the same command can run again
-pending = None  # set while Jarvis is waiting for you to dictate something
+pending = None  # set while Vista is waiting for you to dictate something
 
 audio = queue.Queue()
 # Messages from the background threads to the screen
@@ -146,16 +148,17 @@ def set_asleep(value):
 
 def load_config():
     """config.json overrides the settings above. It is created if missing."""
-    global VOICE, CONFIDENCE, COOLDOWN, TTS
+    global NAME, VOICE, CONFIDENCE, COOLDOWN, TTS
     tables = {"apps": APPS, "websites": SITES, "close": CLOSE}
     if not CONFIG_FILE.exists():
-        settings = {"tts": TTS, "voice": VOICE, "confidence": CONFIDENCE,
+        settings = {"name": NAME, "tts": TTS, "voice": VOICE, "confidence": CONFIDENCE,
                     "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS}
         CONFIG_FILE.write_text(json.dumps(settings, indent=2),
                                encoding="utf-8")
         return
     try:
         settings = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
+        name = str(settings.get("name", NAME)).strip() or NAME
         tts = settings.get("tts", TTS) is True
         voice = str(settings.get("voice", VOICE))
         confidence = float(settings.get("confidence", CONFIDENCE))
@@ -167,7 +170,8 @@ def load_config():
         log(f"config.json has a mistake: {error}")
         notify("Your config file has a mistake, so I am using the defaults")
         return
-    VOICE, CONFIDENCE, COOLDOWN, TTS = voice, confidence, cooldown, tts
+    NAME, VOICE, CONFIDENCE, COOLDOWN, TTS = (name, voice, confidence,
+                                              cooldown, tts)
     for name, table in new.items():
         tables[name].clear()
         tables[name].update(table)
@@ -214,7 +218,7 @@ def windows_voice(text):
 
 
 def sound_name(text):
-    """Which sound goes with what Jarvis wants to say."""
+    """Which sound goes with what Vista wants to say."""
     exact = {"Clipped": "clip", "Going to sleep": "sleep",
              "I am awake": "wake", "Time is up": "timer"}
     if text in exact:
@@ -263,7 +267,7 @@ def play_sound(name):
 def say(text, popup=True, private=False):
     sound = sound_name(text)
     text = random.choice(REPLIES.get(text, [text]))
-    log(f"Jarvis: {text}")
+    log(f"{NAME}: {text}")
     if popup:
         notify(text)
     with voice_lock:  # one sentence at a time
@@ -443,11 +447,13 @@ def build_commands():
 
     commands["jarvis sleep"] = lambda: set_asleep(True)
     commands["jarvis wake up"] = lambda: set_asleep(False)
-    return commands
+    wake = NAME.lower()
+    return {wake + phrase[len("jarvis"):]: action
+            for phrase, action in commands.items()}
 
 
 def heard_command(result, commands):
-    """The command that was said, or None if Jarvis is not sure enough."""
+    """The command that was said, or None if Vista is not sure enough."""
     words = [w for w in result.get("result", []) if w["word"] != "[unk]"]
     phrase = " ".join(w["word"] for w in words)
     # The whole thing must be a command, not just contain one
@@ -476,7 +482,7 @@ def listen():
     deadline = 0
 
     def forget():
-        """Drop what the mic heard while Jarvis was talking."""
+        """Drop what the mic heard while Vista was talking."""
         with audio.mutex:
             audio.queue.clear()
         recognizer.Reset()
@@ -485,7 +491,7 @@ def listen():
     with sd.RawInputStream(samplerate=RATE, blocksize=4000, dtype="int16",
                            channels=1, callback=on_audio):
         status("Listening")
-        log('Ready. Say "Jarvis, what can you do".')
+        log(f'Ready. Say "{NAME}, what can you do".')
         while True:
             data = audio.get()
             if pending:
@@ -505,7 +511,7 @@ def listen():
             phrase = heard_command(json.loads(recognizer.Result()), commands)
             if phrase is None:
                 continue
-            if sleeping.is_set() and phrase != "jarvis wake up":
+            if sleeping.is_set() and phrase != f"{NAME.lower()} wake up":
                 continue
             if time.time() - last_run.get(phrase, 0) < COOLDOWN:
                 continue
@@ -945,7 +951,7 @@ class Companion:
 
 
 def run_hidden():
-    """Start a copy of Jarvis with no console. False if that is not possible."""
+    """Start a copy of Vista with no console. False if that is not possible."""
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     if Path(sys.executable).name.lower() != "python.exe" or not pythonw.exists():
         return False
@@ -953,7 +959,7 @@ def run_hidden():
     lock = kernel32.OpenMutexW(0x00100000, False, "JarvisAssistant")
     if lock:
         kernel32.CloseHandle(lock)
-        print("Jarvis is already running. Quit it from the tray icon first.")
+        print(f"{NAME} is already running. Quit it from the tray icon first.")
         return True
     with open(HERE / "jarvis.log", "w") as out:
         subprocess.Popen(
@@ -961,14 +967,14 @@ def run_hidden():
             stdin=subprocess.DEVNULL, stdout=out, stderr=out,
             creationflags=subprocess.DETACHED_PROCESS
             | subprocess.CREATE_NEW_PROCESS_GROUP)
-    print("Jarvis is running in the background. Look for the tray icon.")
+    print(f"{NAME} is running in the background. Look for the tray icon.")
     print("You can close this window.")
     return True
 
 
 def main():
     if already_running():
-        print("Jarvis is already running.")
+        print(f"{NAME} is already running.")
         return
 
     load_config()
@@ -993,7 +999,7 @@ def main():
         pystray.MenuItem("Quit", lambda icon, item: ui.put(("quit", None))),
     )
     tray = pystray.Icon("jarvis", tray_image(picture, "Loading"),
-                        "Jarvis: Loading", menu)
+                        f"{NAME}: Loading", menu)
     tray.run_detached()
 
     def refresh():
@@ -1005,7 +1011,7 @@ def main():
                 return
             if kind == "status":
                 tray.icon = tray_image(picture, value)
-                tray.title = f"Jarvis: {value}"
+                tray.title = f"{NAME}: {value}"
                 tray.update_menu()
             elif kind == "notify":
                 pet.say_bubble(value)
