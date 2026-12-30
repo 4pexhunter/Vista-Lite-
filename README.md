@@ -1,71 +1,86 @@
 # Vista
 
-A small voice assistant for Windows with a floating Protogen on your desktop.
+![Idle Sprite](sprites/idle.png).
 
-## Setup and Installations
+A little desktop assistant for Windows that does things when you ask. Say "Vista, clip that" and it grabs a screenshot. Say "Vista, work mode" and your tools open up.
 
-1. Install [Python](https://www.python.org/downloads/).
-2. In this folder, run:
+It listens on your own PC, so you don't need an account, an API key or a paid AI service.
 
-   ```
-   py -m pip install -r requirements.txt
-   py jarvis.py
-   ```
+## What it can do
 
-The first run downloads the speech model. Use `py jarvis.py console` to see errors.
+- Take screenshots
+- Open and close apps, and open your usual websites
+- Pause, skip and change the volume
+- Set timers and reminders
+- Take quick notes
+- Float on your desktop, blink, doze off, and bounce around when you throw it
 
-## Commands
+## Getting started
 
-Start each with "Vista" for default, you can change the name if you wanted to.
+You'll need Windows, a microphone and [Python](https://www.python.org/downloads/).
+
+Open a terminal in this folder and run:
+
+```
+py -m pip install -r requirements.txt
+py jarvis.py
+```
+
+The first launch downloads a small speech model (about 40 MB), so give it a minute. After that, look for the icon next to your clock. Right-click it to take a screenshot, put Vista to sleep, see the commands or quit.
+
+If something isn't working, run `py jarvis.py console` to see what's going on.
+
+## Things to say
+
+Start with "Vista", then:
 
 | Say | What happens |
 |---|---|
 | clip that | Takes a screenshot |
-| open studio / code / chrome / notepad | Opens the app |
-| open you tube / git hub / linked in | Opens the website |
-| close studio / code / chrome / notepad | Closes the app |
-| pause, play, next song, volume up, volume down, mute | Media controls |
-| five minute timer | Starts a timer |
+| open studio, code, chrome or notepad | Opens the app |
+| close studio, code, chrome or notepad | Closes it |
+| open you tube, git hub or linked in | Opens the site |
+| open stack overflow, creator hub or dev forum | Opens the site |
+| work mode | Opens Roblox Studio and VS Code |
+| pause, play or next song | Controls your music |
+| volume up, volume down or mute | Changes the volume |
+| five minute timer | Starts a timer (1, 5, 10 or 30) |
+| remind me in ten minutes | Asks what about, then reminds you |
 | take a note | Writes down what you say next |
-| open my notes | Opens your notes |
-| remind me in ten minutes | Reminds you of what you say next |
-| what time is it | Tells the time |
-| work mode | Opens your work apps |
-| sleep / wake up | Ignores or accepts commands |
-| what can you do | Shows every command |
+| open my notes | Shows your notes |
+| what time is it | Tells you the time |
+| sleep / wake up | Stops or resumes listening for commands |
+| what can you do | Lists everything |
 
-## Settings
+## Make it yours
 
-`config.json` is created on the first run. Edit it to change apps, websites, the
-voice, or how strict listening is, then restart Vista.
+**Settings.** A `config.json` file appears after the first run. You can change the name, apps, websites and how picky it is about what it hears. Restart Vista after editing.
 
-## Sounds and voice
+**Voice or sounds.** Vista beeps by default. Set `"tts": true` if you'd like it to talk.
 
-Vista plays sounds by default. Set `"tts": true` in `config.json` to make him talk.
+**Your own sounds.** Put `.wav` or `.mp3` files in a `sounds` folder, named `clip`, `open`, `close`, `sleep`, `wake`, `timer`, `error`, `poke`, `ask` or `done`.
 
-To use your own sounds, add `.wav` or `.mp3` files to a `sounds` folder, named
-`clip`, `open`, `close`, `sleep`, `wake`, `timer`, `error`, `poke`, `ask` or `done`.
+**Your own character.** Add transparent PNGs to a `sprites` folder. Only `idle.png` is required. `blink.png`, `talk.png`, `sleep.png` and `happy.png` bring it to life. Keep them all the same size.
 
-## Your own character
-
-Put transparent PNGs in a `sprites` folder: `idle.png`, and optionally
-`blink.png`, `talk.png`, `sleep.png` and `happy.png`, all the same canvas size.
-
-## Start with Windows
-
-`py jarvis.py startup on` (undo with `py jarvis.py startup off`).
+**Start with Windows.** Run `py jarvis.py startup on`. To undo it, run `py jarvis.py startup off`.
 
 ## Privacy
 
-- Speech recognition runs on your PC.
-- The natural voice uses `edge-tts`, which sends the words Vista says to Microsoft.
-  Reminder text is spoken with the offline Windows voice.
-- Screenshots and notes are saved in this folder. Keep them out of Git with this `.gitignore`:
+- While Vista is running, your mic is on, even when it's "asleep" (it's waiting for "wake up").
+- Speech is recognised on your PC. Your audio isn't uploaded.
+- If you turn the voice on, the words Vista says are sent to Microsoft to generate speech. Reminders are always read by the offline Windows voice.
+- Screenshots and notes stay in this folder. If you use Git, keep them out of it:
 
-  ```
-  screenshots/
-  voice/
-  notes.txt
-  jarvis.log
-  commands.txt
-  ```
+```
+screenshots/
+voice/
+notes.txt
+jarvis.log
+commands.txt
+```
+
+## Good to know
+
+- Save your work before asking Vista to close an app.
+- Timers and reminders are forgotten if you quit.
+- The speech model is small, so it sometimes mishears, especially in notes.
