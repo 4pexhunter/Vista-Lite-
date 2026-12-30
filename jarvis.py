@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from pathlib import Path
 
 import sounddevice as sd
@@ -18,6 +19,25 @@ APPS = {
     "code": "Visual Studio Code",
     "chrome": "Google Chrome",
     "notepad": "Notepad",
+}
+
+# What you say after "Jarvis, open" -> website.
+# Names are split into simple words so the voice model understands them.
+SITES = {
+    "you tube": "https://www.youtube.com",
+    "git hub": "https://github.com",
+    "linked in": "https://www.linkedin.com",
+    "stack overflow": "https://stackoverflow.com",
+    "creator hub": "https://create.roblox.com",
+    "dev forum": "https://devforum.roblox.com",
+}
+
+# What you say after "Jarvis, close" -> the program's process name
+CLOSE = {
+    "studio": "RobloxStudioBeta.exe",
+    "code": "Code.exe",
+    "chrome": "chrome.exe",
+    "notepad": "notepad.exe",
 }
 
 # Apps that "Jarvis, work mode" opens together
@@ -101,6 +121,20 @@ def tell_time():
     say("It is " + time.strftime("%I:%M %p").lstrip("0"))
 
 
+def open_site(name, url):
+    webbrowser.open(url)
+    say(f"Opening {name}")
+
+
+def close_app(name, process):
+    # No force flag, so apps can still ask you to save your work
+    result = subprocess.run(["taskkill", "/IM", process],
+                            capture_output=True,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    say(f"Closing {name}" if result.returncode == 0
+        else f"I could not close {name}")
+
+
 def startup(turn_on):
     """Add or remove one small file in your Windows Startup folder."""
     bat = (Path(os.environ["APPDATA"])
@@ -139,6 +173,22 @@ def main():
     for word, minutes in TIMERS.items():
         commands[f"jarvis {word} minute timer"] = (
             lambda m=minutes: start_timer(m))
+    for spoken, url in SITES.items():
+        commands[f"jarvis open {spoken}"] = (
+            lambda n=spoken, u=url: open_site(n, u))
+    for spoken, process in CLOSE.items():
+        commands[f"jarvis close {spoken}"] = (
+            lambda n=spoken, p=process: close_app(n, p))
+
+    def command_list():
+        print("You can say:")
+        for phrase in commands:
+            print("  ", phrase)
+        say("I can take screenshots, open and close apps, open websites, "
+            "control music and set timers. The full list is on screen.")
+
+    commands["jarvis command list"] = command_list
+    commands["jarvis what can you do"] = command_list
     commands["jarvis work mode"] = work_mode
     commands["jarvis what time is it"] = tell_time
 
