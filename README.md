@@ -65,6 +65,21 @@ Start with "Vista", then:
 
 **Settings.** A `config.json` file appears after the first run. You can change the name, apps, websites and how picky it is about what it hears. Restart Vista after editing.
 
+**Looks.** Under `style`, change the bubble's `background`, `text` and `border` colors, the orb's `accent`, the `font` (such as `comic.ttf`, or a font file in this folder), `font_size`, `bubble_seconds` and `character_size`.
+
+**What it says.** Edit `replies` and `pokes` (what it says when clicked).
+
+**Your own commands.** Under `commands`, add a phrase with `open` (a website, file or folder), `keys` (a shortcut such as `ctrl+s`) and, if you like, `say`:
+
+```json
+"commands": {
+  "open music": {"open": "https://music.youtube.com", "say": "Enjoy."},
+  "undo that": {"keys": "ctrl+z"}
+}
+```
+
+Use ordinary English words. Shortcuts go to whichever window is in front. Only use a `config.json` you trust, because commands can open programs.
+
 **Voice or sounds.** Vista beeps by default. Set `"tts": true` if you'd like it to talk.
 
 **Your own sounds.** Put `.wav` or `.mp3` files in a `sounds` folder, named `clip`, `open`, `close`, `sleep`, `wake`, `timer`, `error`, `poke`, `ask` or `done`.
