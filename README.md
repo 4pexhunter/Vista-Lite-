@@ -1,8 +1,8 @@
 # Vista
 
-![Idle Sprite](sprites/idle.png).
+<img src="sprites/idle.png" alt="Vista" width="240">
 
-A little desktop assistant for Windows that does things when you ask. Say "Vista, clip that" and it grabs a screenshot. Say "Vista, work mode" and your tools open up.
+A little desktop buddy for Windows that does things when you ask. Say "Vista, clip that" and it grabs a screenshot. Say "Vista, work mode" and your tools open up.
 
 It listens on your own PC, so you don't need an account, an API key or a paid AI service.
 
@@ -23,12 +23,12 @@ Open a terminal in this folder and run:
 
 ```
 py -m pip install -r requirements.txt
-py jarvis.py
+py vista.py
 ```
 
 The first launch downloads a small speech model (about 40 MB), so give it a minute. After that, look for the icon next to your clock. Right-click it to take a screenshot, put Vista to sleep, see the commands or quit.
 
-If something isn't working, run `py jarvis.py console` to see what's going on.
+If something isn't working, run `py vista.py console` to see what's going on.
 
 ## Things to say
 
@@ -52,6 +52,15 @@ Start with "Vista", then:
 | sleep / wake up | Stops or resumes listening for commands |
 | what can you do | Lists everything |
 
+## Discord
+
+| Say "Vista, ..." | What happens |
+|---|---|
+| open discord | Opens Discord |
+| discord mute / discord deafen | Toggles your mic or sound |
+
+- **Mute and deafen:** in Discord, go to Settings > Keybinds, add "Toggle Mute" as Ctrl+Shift+F9 and "Toggle Deafen" as Ctrl+Shift+F10.
+
 ## Make it yours
 
 **Settings.** A `config.json` file appears after the first run. You can change the name, apps, websites and how picky it is about what it hears. Restart Vista after editing.
@@ -62,13 +71,11 @@ Start with "Vista", then:
 
 **Your own character.** Add transparent PNGs to a `sprites` folder. Only `idle.png` is required. `blink.png`, `talk.png`, `sleep.png` and `happy.png` bring it to life. Keep them all the same size.
 
-**Start with Windows.** Run `py jarvis.py startup on`. To undo it, run `py jarvis.py startup off`.
-
+**Start with Windows.** Run `py vista.py startup on`. To undo it, run `py vista.py startup off`.
 
 | Idle | Blink | Happy | Sleep | Talk |
 | :---: | :---: | :---: | :---: | :---: |
-| ![Idle](sprites/idle.png) | ![Blink](sprites/blink.png) | ![Happy](sprites/happy.png) | ![Sleep](sprites/sleep.png) | ![Talk](sprites/talk.png) |
-
+| <img src="sprites/idle.png" alt="Idle" width="120"> | <img src="sprites/blink.png" alt="Blink" width="120"> | <img src="sprites/happy.png" alt="Happy" width="120"> | <img src="sprites/sleep.png" alt="Sleep" width="120"> | <img src="sprites/talk.png" alt="Talk" width="120"> |
 
 ## Privacy
 
@@ -81,7 +88,7 @@ Start with "Vista", then:
 screenshots/
 voice/
 notes.txt
-jarvis.log
+vista.log
 commands.txt
 ```
 
