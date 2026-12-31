@@ -2,7 +2,7 @@
 
 <img src="sprites/idle.png" alt="Vista" width="240">
 
-A little desktop buddy for Windows that does things when you ask. Say "Vista, clip that" and it grabs a screenshot. Say "Vista, work mode" and your tools open up.
+A little Open Sourced and Free to use desktop buddy for Windows that does things when you ask. Say "Vista, clip that" and it grabs a screenshot. Say "Vista, work mode" and your tools open up.
 
 It listens on your own PC, so you don't need an account, an API key or a paid AI service.
 
