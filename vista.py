@@ -24,7 +24,8 @@ if sys.stdout is None:
 
 import pystray
 import sounddevice as sd
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageGrab
+from PIL import (Image, ImageColor, ImageDraw, ImageFilter, ImageFont,
+                 ImageGrab)
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
 # What you say after "Vista, open" -> the app's name in the Start menu
@@ -98,6 +99,17 @@ REPLIES = {
 }
 # What you call it. Use a real English word so the voice model knows it.
 NAME = "Vista"
+# Looks. All of these can be changed in config.json.
+STYLE = {"background": "#14161c", "text": "#eceff4", "border": "#5a606e",
+         "accent": "#8aceff", "font": "segoeui.ttf", "font_size": 14,
+         "bubble_seconds": 3.5, "character_size": 200}
+# Your own commands. Each can "open" something, press "keys", and "say" a line.
+CUSTOM = {
+    "save": {"keys": "ctrl+s", "say": "Saved."},
+    "play test": {"keys": "f5"},
+    "stop test": {"keys": "shift+f5"},
+    "open downloads": {"open": "%USERPROFILE%/Downloads"},
+}
 # True: get out of the way when a game or video is fullscreen
 HIDE_IN_FULLSCREEN = False
 # False: play sounds. True: speak out loud. Change it in config.json.
@@ -148,13 +160,85 @@ def set_asleep(value):
     say("Going to sleep" if value else "I am awake")
 
 
+def key_code(name):
+    """The Windows code for a key name such as ctrl, s or f5."""
+    special = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B,
+               "enter": 0x0D, "space": 0x20, "tab": 0x09, "esc": 0x1B}
+    if name in special:
+        return special[name]
+    if len(name) == 1 and name.isascii() and name.isalnum():
+        return ord(name.upper())
+    if name[:1] == "f" and name[1:].isdigit() and 1 <= int(name[1:]) <= 12:
+        return 0x6F + int(name[1:])
+    raise ValueError(f"unknown key '{name}'")
+
+
+def run_custom(action):
+    try:
+        if "keys" in action:
+            names = str(action["keys"]).lower().replace(" ", "").split("+")
+            key_combo(*[key_code(name) for name in names])
+        if "open" in action:
+            target = os.path.expandvars(str(action["open"]))
+            if target.startswith(("http://", "https://")):
+                webbrowser.open(target)
+            else:
+                os.startfile(target)
+    except (OSError, ValueError) as error:
+        log(f"Custom command failed: {error}")
+        say("I could not do that.")
+        return
+    say(str(action.get("say", "Done.")))
+
+
+def apply_style(settings):
+    """Looks, replies and your own commands. A bad value is skipped."""
+    global ACCENT, DARK, SPRITE_SIZE, BUBBLE_W, BUBBLE_H
+    style = settings.get("style", {})
+    if isinstance(style, dict):
+        for key, value in style.items():
+            try:
+                if key in ("background", "text", "border", "accent"):
+                    ImageColor.getrgb(value)
+                elif key != "font":
+                    value = float(value)
+                STYLE[key] = value
+            except (ValueError, TypeError, AttributeError):
+                log(f"Ignored style setting '{key}'")
+    ACCENT = ImageColor.getrgb(STYLE["accent"])[:3]
+    DARK = ImageColor.getrgb(STYLE["background"])[:3]
+    STYLE["font_size"] = int(min(max(STYLE["font_size"], 10), 28))
+    SPRITE_SIZE = int(min(max(STYLE["character_size"], 64), 500))
+    BUBBLE_W = max(320, STYLE["font_size"] * 23, SPRITE_SIZE + 20)
+    BUBBLE_H = 3 * (STYLE["font_size"] + 5) + 39
+
+    replies = settings.get("replies", {})
+    if isinstance(replies, dict):
+        for key, lines in replies.items():
+            if isinstance(lines, list) and lines:
+                REPLIES[key] = [str(line) for line in lines]
+    pokes = settings.get("pokes")
+    if isinstance(pokes, list) and pokes:
+        POKES[:] = [str(line) for line in pokes]
+    custom = settings.get("commands")
+    if isinstance(custom, dict):
+        # copy first: on a first run this is the same object as CUSTOM
+        new = {phrase.lower().strip(): action
+               for phrase, action in custom.items()
+               if isinstance(action, dict)}
+        CUSTOM.clear()
+        CUSTOM.update(new)
+
+
 def load_config():
     """config.json overrides the settings above. It is created if missing."""
     global NAME, VOICE, CONFIDENCE, COOLDOWN, TTS, HIDE_IN_FULLSCREEN
     tables = {"apps": APPS, "websites": SITES, "close": CLOSE}
     defaults = {"name": NAME, "tts": TTS,
                 "hide_in_fullscreen": HIDE_IN_FULLSCREEN, "voice": VOICE, "confidence": CONFIDENCE,
-                "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS}
+                "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS,
+                "style": STYLE, "replies": REPLIES, "pokes": POKES,
+                "commands": CUSTOM}
     if not CONFIG_FILE.exists():
         CONFIG_FILE.write_text(json.dumps(defaults, indent=2),
                                encoding="utf-8")
@@ -187,6 +271,7 @@ def load_config():
         tables[name].clear()
         tables[name].update(table)
     WORK_APPS[:] = work
+    apply_style(settings)
 
 
 def on_audio(data, frames, time_info, status):
@@ -479,6 +564,9 @@ def build_commands():
     commands["jarvis discord mute"] = lambda: discord_key(0x78, "mute")
     commands["jarvis discord deafen"] = lambda: discord_key(0x79, "deafen")
 
+    for spoken, action in CUSTOM.items():
+        commands[f"jarvis {spoken}"] = lambda a=action: run_custom(a)
+
     wake = NAME.lower()
     return {wake + phrase[len("jarvis"):]: action
             for phrase, action in commands.items()}
@@ -628,17 +716,23 @@ def orb(state, step):
 
 
 def load_font(size):
-    try:
-        return ImageFont.truetype("segoeui.ttf", size)
-    except OSError:
-        return ImageFont.load_default(size)
+    name = str(STYLE["font"])
+    # a font file in this folder, or one installed in Windows
+    for choice in (str(HERE / name), name, "segoeui.ttf"):
+        try:
+            return ImageFont.truetype(choice, size)
+        except OSError:
+            pass
+    return ImageFont.load_default(size)
 
 
 @functools.lru_cache(maxsize=30)
 def bubble(text):
     """A speech bubble with up to three lines of text."""
     k = 3
-    font = load_font(14 * k)
+    size = STYLE["font_size"]
+    row = size + 5
+    font = load_font(size * k)
     lines = [""]
     for word in text.split():
         longer = f"{lines[-1]} {word}".strip()
@@ -651,15 +745,16 @@ def bubble(text):
         lines[2] += " ..."
     width = int(max(font.getlength(line) for line in lines)) + 32 * k
     width = min(width, (BUBBLE_W - 8) * k)
-    height = (len(lines) * 19 + 18) * k
+    height = (len(lines) * row + 18) * k
     img = Image.new("RGBA", (width + 8 * k, height + 8 * k))
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle((4 * k, 4 * k, 4 * k + width, 4 * k + height),
                            radius=14 * k, fill=DARK + (245,),
-                           outline=(90, 96, 110, 255), width=k)
+                           outline=ImageColor.getrgb(STYLE["border"]), width=k)
     for i, line in enumerate(lines):
-        draw.text((img.width / 2, (4 + 9 + i * 19 + 9.5) * k), line,
-                  font=font, fill=(236, 239, 244), anchor="mm")
+        draw.text((img.width / 2, (4 + 9 + i * row + row / 2) * k), line,
+                  font=font, fill=ImageColor.getrgb(STYLE["text"]),
+                  anchor="mm")
     return img.resize((img.width // k, img.height // k), Image.LANCZOS)
 
 
@@ -846,7 +941,7 @@ class Companion:
 
     def say_bubble(self, text):
         self.text = text
-        seconds = 15 if text.startswith("Reminder:") else 3.5
+        seconds = 15 if text.startswith("Reminder:") else STYLE["bubble_seconds"]
         self.bubble_until = time.time() + seconds
 
     def press(self, x, y):

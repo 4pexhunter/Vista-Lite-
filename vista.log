@@ -1,34 +1,8 @@
-Added to config.json: name, tts, hide_in_fullscreen
+Added to config.json: style, replies, pokes, commands
 Overlay version 2, hide in fullscreen: False
 Loading voice model...
 Ready. Say "Vista, what can you do".
-You: vista open discord
-Vista: Opening Discord
-You: vista mute
-You: vista discord mute
-Vista: Toggled Discord mute.
-You: vista discord mute
-Vista: Toggled Discord mute.
-You: vista discord deafen
-Vista: Toggled Discord deafen.
-You: vista mute
-You: vista mute
-You: vista mute
-You: vista discord deafen
-Vista: Toggled Discord deafen.
-You: vista discord deafen
-Vista: Toggled Discord deafen.
-You: vista volume up
-You: vista clip that
-Saved D:\Vista\screenshots\clip_2026-12-31_09-07-44.png
-Vista: Saved, nice one.
-You: vista open discord
-Vista: Opening Discord
-You: vista open you tube
-Vista: Opening you tube
-You: vista open you tube
-Vista: Opening you tube
-You: vista open git hub
-Vista: Opening git hub
-You: vista open code
-Vista: Opening Visual Studio Code
+Vista: Hey, that tickles.
+Vista: What's up?
+Vista: Need something?
+Vista: What's up?

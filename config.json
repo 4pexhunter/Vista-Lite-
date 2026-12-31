@@ -29,5 +29,56 @@
   ],
   "name": "Vista",
   "tts": false,
-  "hide_in_fullscreen": false
+  "hide_in_fullscreen": false,
+  "style": {
+    "background": "#14161c",
+    "text": "#eceff4",
+    "border": "#5a606e",
+    "accent": "#8aceff",
+    "font": "segoeui.ttf",
+    "font_size": 14,
+    "bubble_seconds": 3.5,
+    "character_size": 200
+  },
+  "replies": {
+    "Clipped": [
+      "Got it.",
+      "Clipped that for you.",
+      "Saved, nice one."
+    ],
+    "Going to sleep": [
+      "Alright, I'll be quiet.",
+      "Taking a little nap."
+    ],
+    "I am awake": [
+      "I'm back.",
+      "Yes, I'm listening."
+    ],
+    "Time is up": [
+      "Hey, your time's up.",
+      "That's your timer."
+    ]
+  },
+  "pokes": [
+    "Yes?",
+    "What's up?",
+    "I'm here.",
+    "Hey, that tickles.",
+    "Need something?"
+  ],
+  "commands": {
+    "save": {
+      "keys": "ctrl+s",
+      "say": "Saved."
+    },
+    "play test": {
+      "keys": "f5"
+    },
+    "stop test": {
+      "keys": "shift+f5"
+    },
+    "open downloads": {
+      "open": "%USERPROFILE%/Downloads"
+    }
+  }
 }
