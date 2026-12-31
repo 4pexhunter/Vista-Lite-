@@ -26,5 +26,8 @@
   "work_apps": [
     "Roblox Studio",
     "Visual Studio Code"
-  ]
+  ],
+  "name": "Vista",
+  "tts": false,
+  "hide_in_fullscreen": false
 }
