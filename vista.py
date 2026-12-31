@@ -19,7 +19,7 @@ from pathlib import Path
 
 # Run with no console (pyw), there is nowhere to print, so write to a file
 if sys.stdout is None:
-    sys.stdout = sys.stderr = open(Path(__file__).parent / "jarvis.log", "w",
+    sys.stdout = sys.stderr = open(Path(__file__).parent / "vista.log", "w",
                                    buffering=1, encoding="utf-8")
 
 import pystray
@@ -98,6 +98,8 @@ REPLIES = {
 }
 # What you call it. Use a real English word so the voice model knows it.
 NAME = "Vista"
+# True: get out of the way when a game or video is fullscreen
+HIDE_IN_FULLSCREEN = False
 # False: play sounds. True: speak out loud. Change it in config.json.
 TTS = False
 # Your own sounds go here as .wav or .mp3, for example clip.wav
@@ -148,30 +150,39 @@ def set_asleep(value):
 
 def load_config():
     """config.json overrides the settings above. It is created if missing."""
-    global NAME, VOICE, CONFIDENCE, COOLDOWN, TTS
+    global NAME, VOICE, CONFIDENCE, COOLDOWN, TTS, HIDE_IN_FULLSCREEN
     tables = {"apps": APPS, "websites": SITES, "close": CLOSE}
+    defaults = {"name": NAME, "tts": TTS,
+                "hide_in_fullscreen": HIDE_IN_FULLSCREEN, "voice": VOICE, "confidence": CONFIDENCE,
+                "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS}
     if not CONFIG_FILE.exists():
-        settings = {"name": NAME, "tts": TTS, "voice": VOICE, "confidence": CONFIDENCE,
-                    "cooldown": COOLDOWN, **tables, "work_apps": WORK_APPS}
-        CONFIG_FILE.write_text(json.dumps(settings, indent=2),
+        CONFIG_FILE.write_text(json.dumps(defaults, indent=2),
                                encoding="utf-8")
         return
     try:
         settings = json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
         name = str(settings.get("name", NAME)).strip() or NAME
         tts = settings.get("tts", TTS) is True
+        hide = settings.get("hide_in_fullscreen", HIDE_IN_FULLSCREEN) is True
         voice = str(settings.get("voice", VOICE))
         confidence = float(settings.get("confidence", CONFIDENCE))
         cooldown = float(settings.get("cooldown", COOLDOWN))
         new = {name: {k.lower(): str(v) for k, v in settings[name].items()}
                for name in tables if name in settings}
         work = [str(v) for v in settings.get("work_apps", WORK_APPS)]
+        missing = [key for key in defaults if key not in settings]
+        if missing:
+            settings.update({key: defaults[key] for key in missing})
+            CONFIG_FILE.write_text(json.dumps(settings, indent=2),
+                                   encoding="utf-8")
+            log("Added to config.json: " + ", ".join(missing))
     except (OSError, ValueError, TypeError, AttributeError) as error:
         log(f"config.json has a mistake: {error}")
         notify("Your config file has a mistake, so I am using the defaults")
         return
     NAME, VOICE, CONFIDENCE, COOLDOWN, TTS = (name, voice, confidence,
                                               cooldown, tts)
+    HIDE_IN_FULLSCREEN = hide
     for name, table in new.items():
         tables[name].clear()
         tables[name].update(table)
@@ -385,10 +396,27 @@ def remind_me(minutes):
     ask("What should I remind you about?", schedule)
 
 
+def key_combo(*keys):
+    """Press several keys together, like a keyboard shortcut."""
+    user32 = ctypes.windll.user32
+    for key in keys:
+        user32.keybd_event(key, user32.MapVirtualKeyW(key, 0), 0, 0)
+    time.sleep(0.1)
+    for key in reversed(keys):
+        user32.keybd_event(key, user32.MapVirtualKeyW(key, 0), 2, 0)
+
+
+def discord_key(key, what):
+    # Ctrl+Shift+F9 / F10: set the same keybinds inside Discord
+    key_combo(0x11, 0x10, key)
+    say(f"Toggled Discord {what}.")
+
+
 def startup(turn_on):
     """Add or remove one small file in your Windows Startup folder."""
     bat = (Path(os.environ["APPDATA"])
-           / "Microsoft/Windows/Start Menu/Programs/Startup/jarvis.bat")
+           / "Microsoft/Windows/Start Menu/Programs/Startup/vista.bat")
+    bat.with_name("jarvis.bat").unlink(missing_ok=True)  # the old name
     if turn_on:
         # pythonw runs without a console window
         python = Path(sys.executable).with_name("pythonw.exe")
@@ -447,6 +475,10 @@ def build_commands():
 
     commands["jarvis sleep"] = lambda: set_asleep(True)
     commands["jarvis wake up"] = lambda: set_asleep(False)
+    commands["jarvis open discord"] = lambda: open_app("Discord")
+    commands["jarvis discord mute"] = lambda: discord_key(0x78, "mute")
+    commands["jarvis discord deafen"] = lambda: discord_key(0x79, "deafen")
+
     wake = NAME.lower()
     return {wake + phrase[len("jarvis"):]: action
             for phrase, action in commands.items()}
@@ -718,6 +750,10 @@ class SmoothWindow:
         u.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
         u.WindowFromPoint.argtypes = [wintypes.POINT]
         u.WindowFromPoint.restype = wintypes.HWND
+        u.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        self.warned = False
         g.CreateCompatibleDC.argtypes = [wintypes.HDC]
         g.CreateCompatibleDC.restype = wintypes.HDC
         g.CreateDIBSection.argtypes = [
@@ -761,6 +797,15 @@ class SmoothWindow:
         g.DeleteDC(memory)
         u.ReleaseDC(None, screen)
 
+    def raise_top(self):
+        """Put the window back above games and other on-top windows."""
+        done = self.user32.SetWindowPos(
+            self.handle(), wintypes.HWND(-1),
+            0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # keep size, place, focus
+        if not done and not self.warned:
+            self.warned = True
+            log("Windows would not let me stay on top")
+
     def mouse(self):
         """(x, y, left button held, pointer is on the character window)"""
         point = wintypes.POINT()
@@ -792,7 +837,7 @@ class Companion:
         self.next_blink = time.time() + 3
         self.dozing = self.fullscreen = self.taking_shot = False
         self.hidden = False
-        self.next_check = 0
+        self.next_check = self.next_raise = 0
         self.drawn = None
         root.overrideredirect(True)  # no border or title bar
         root.attributes("-topmost", True)
@@ -891,7 +936,7 @@ class Companion:
             self.dozing = idle_seconds() > DOZE_AFTER
             self.fullscreen = fullscreen_active()
 
-        hide = self.fullscreen or self.taking_shot
+        hide = (HIDE_IN_FULLSCREEN and self.fullscreen) or self.taking_shot
         if hide != self.hidden:
             self.hidden = hide
             self.drawn = None
@@ -899,6 +944,10 @@ class Companion:
                 self.root.withdraw()
             else:
                 self.root.deiconify()
+
+        if not hide and now >= self.next_raise:
+            self.next_raise = now + 0.2  # games keep jumping in front
+            self.window.raise_top()
 
         x, y, held, over = self.window.mouse()
         if held and not self.was_held and over and not hide:
@@ -961,7 +1010,7 @@ def run_hidden():
         kernel32.CloseHandle(lock)
         print(f"{NAME} is already running. Quit it from the tray icon first.")
         return True
-    with open(HERE / "jarvis.log", "w") as out:
+    with open(HERE / "vista.log", "w") as out:
         subprocess.Popen(
             [str(pythonw), "-u", str(Path(__file__).resolve())],
             stdin=subprocess.DEVNULL, stdout=out, stderr=out,
@@ -978,6 +1027,7 @@ def main():
         return
 
     load_config()
+    log(f"Overlay version 2, hide in fullscreen: {HIDE_IN_FULLSCREEN}")
     sprites = load_sprites()
     picture = sprites["idle"] if sprites else orb("idle", 0)
     root = tk.Tk()
@@ -1035,7 +1085,7 @@ if __name__ == "__main__":
         startup(True)
     elif sys.argv[1:] == ["startup", "off"]:
         startup(False)
-    # "py jarvis.py console" keeps it in this window, to see errors
+    # "py vista.py console" keeps it in this window, to see errors
     elif sys.argv[1:] == ["console"] or not run_hidden():
         try:
             main()
